@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Preflop GTO 全方位決策訓練器</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #1e293b;
+      --panel-dark: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --raise: #ef4444;
+      --call: #3b82f6;
+      --fold: #475569;
+      --gold: #f59e0b;
+      --purple: #8b5cf6;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 12px 16px;
+      background: #070b14;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge-pro {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #0f172a;
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 900;
+    }
+
+    .reset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    /* 導覽分頁 */
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--panel-dark);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-tab {
+      padding: 11px 6px;
+      text-align: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      cursor: pointer;
+    }
+
+    .nav-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(16, 185, 129, 0.06);
+    }
+
+    .container {
+      flex: 1;
+      max-width: 500px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    /* 數據儀表板 */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      background: var(--panel);
+      padding: 9px 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .stat-item span {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .stat-item strong {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .stat-streak { color: var(--gold); }
+    .stat-acc { color: var(--accent); }
+
+    /* 篩選控制列 */
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    select {
+      width: 100%;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    /* 牌桌視覺區 */
+    .table-area {
+      background: radial-gradient(circle at center, #14532d 0%, #064e3b 72%, #022c22 100%);
+      border: 3px solid #047857;
+      border-radius: 22px;
+      padding: 14px 10px;
+      box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stack-pill {
+      background: rgba(0, 0, 0, 0.5);
+      color: #6ee7b7;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(110, 231, 183, 0.3);
+    }
+
+    .seats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: 100%;
+    }
+
+    .seat {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 5px 4px;
+      text-align: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .seat.hero {
+      background: var(--gold);
+      color: #0f172a;
+      font-weight: 900;
+      border-color: #fef3c7;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+    }
+
+    .seat.villain-open {
+      background: #dc2626;
+      color: #fff;
+      font-weight: 700;
+      border-color: #fca5a5;
+    }
+
+    .scenario-badge {
+      background: rgba(0, 0, 0, 0.6);
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      text-align: center;
+      line-height: 1.35;
+    }
+
+    /* 撲克牌顯示區 */
+    .cards-wrapper {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin: 4px 0;
+    }
+
+    .playing-card {
+      width: 74px;
+      height: 104px;
+      background: #ffffff;
+      border-radius: 10px;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 7px 9px;
+      font-weight: 800;
+    }
+
+    .playing-card.red { color: #dc2626; }
+    .playing-card.black { color: #0f172a; }
+
+    .card-top {
+      font-size: 1.3rem;
+      line-height: 1;
+    }
+
+    .card-center {
+      font-size: 2rem;
+      text-align: center;
+      line-height: 1;
+    }
+
+    .hand-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hand-notation {
+      font-size: 0.9rem;
+      color: #a7f3d0;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    .hint-toggle-btn {
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    /* 預先提示框 */
+    .pre-hint-box {
+      background: rgba(139, 92, 246, 0.15);
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      color: #ddd6fe;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      display: none;
+    }
+
+    .pre-hint-box.show {
+      display: block;
+    }
+
+    /* 行動按鈕區 */
+    .actions-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .actions-grid.two-cols {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .action-btn {
+      border: none;
+      border-radius: 12px;
+      padding: 14px 6px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .action-btn:active { transform: scale(0.96); }
+    .action-btn small { font-size: 0.7rem; font-weight: 500; opacity: 0.9; }
+    .btn-fold { background: var(--fold); }
+    .btn-call { background: var(--call); }
+    .btn-raise { background: var(--raise); }
+    .action-btn:disabled { opacity: 0.42; cursor: default; }
+
+    /* GTO 深度分析面板 */
+    .feedback-box {
+      background: var(--panel);
+      border-radius: 14px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--border);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .feedback-box.show { display: flex; }
+    .feedback-box.correct { border-left-color: var(--accent); }
+    .feedback-box.wrong { border-left-color: var(--raise); }
+
+    .feedback-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+      font-size: 0.98rem;
+    }
+
+    .feedback-header.correct-text { color: var(--accent); }
+    .feedback-header.wrong-text { color: #f87171; }
+
+    /* GTO 範圍佔比條 */
+    .gto-bar-wrap {
+      background: var(--panel-dark);
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .gto-bar-title {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .gto-progress {
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--fold);
+    }
+
+    .gto-seg-raise { background: var(--raise); height: 100%; }
+    .gto-seg-call { background: var(--call); height: 100%; }
+    .gto-seg-fold { background: var(--fold); height: 100%; }
+
+    .gto-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      margin-top: 6px;
+      color: #cbd5e1;
+    }
+
+    .gto-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .gto-tag {
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #93c5fd;
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .feedback-reason {
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+      margin: 0;
+    }
+
+    .feedback-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 8px;
+    }
+
+    .btn-view-matrix {
+      padding: 11px 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel-dark);
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .next-btn {
+      padding: 11px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #022c22;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* 13x13 範圍矩陣分頁 */
+    .matrix-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--panel);
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .matrix-legend {
+      display: flex;
+      justify-content: space-around;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 4px;
+    }
+
+    .matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(13, 1fr);
+      gap: 2px;
+      background: #070b14;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .m-cell {
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.56rem;
+      font-weight: 700;
+      border-radius: 2px;
+      color: rgba(255, 255, 255, 0.9);
+      background: #1e293b;
+    }
+
+    .m-cell.raise { background: var(--raise); }
+    .m-cell.call { background: var(--call); }
+    .m-cell.fold { background: #1e293b; color: #64748b; }
+    .m-cell.highlight {
+      outline: 2px solid #facc15;
+      z-index: 2;
+      transform: scale(1.15);
+      box-shadow: 0 0 8px #facc15;
+    }
+
+    /* 錯題本與弱點分析分頁 */
+    .pos-stats-card {
+      background: var(--panel);
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .pos-stats-card h3 {
+      margin: 0 0 10px;
+      font-size: 0.9rem;
+      color: var(--gold);
+    }
+
+    .pos-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .pos-box {
+      background: var(--panel-dark);
+      padding: 8px;
+      border-radius: 8px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+
+    .pos-box div { font-size: 0.75rem; color: var(--muted); }
+    .pos-box strong { font-size: 0.95rem; color: var(--text); }
+
+    .mistake-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mistake-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--raise);
+      padding: 10px 12px;
+      border-radius: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mistake-info h4 {
+      margin: 0 0 4px;
+      font-size: 0.86rem;
+      color: #f8fafc;
+    }
+
+    .mistake-info p {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .btn-retry-mistake {
+      background: var(--accent);
+      color: #022c22;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>♠️ Preflop GTO 訓練器 <span class="badge-pro">PRO</span></h1>
+    <button class="reset-btn" id="btnResetStats">重置數據</button>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="nav-tab active" data-tab="trainer">🎯 實戰訓練</button>
+    <button class="nav-tab" data-tab="matrix">📊 13×13 範圍表</button>
+    <button class="nav-tab" data-tab="review">📕 弱點與錯題 (<span id="mistakeCountBadge">0</span>)</button>
+  </nav>
+
+  <div class="container">
+    <!-- 分頁 1：實戰訓練 -->
+    <div class="tab-pane active" id="tab-trainer">
+      <div class="stats-bar">
+        <div class="stat-item">
+          <span>GTO 積分</span>
+          <strong id="statScore">0</strong>
+        </div>
+        <div class="stat-item">
+          <span>總準確率</span>
+          <strong class="stat-acc" id="statAcc">0%</strong>
+        </div>
+        <div class="stat-item">
+          <span>目前連勝</span>
+          <strong class="stat-streak" id="statStreak">0</strong>
+        </div>
+        <div class="stat-item">
+          <span>最高連勝</span>
+          <strong id="statBest">0</strong>
+        </div>
+      </div>
+
+      <div class="controls">
+        <select id="selectPos">
+          <option value="ALL">位置：全位置輪替</option>
+          <option value="UTG">位置：UTG (槍口)</option>
+          <option value="HJ">位置：HJ (劫位)</option>
+          <option value="CO">位置：CO (關煞)</option>
+          <option value="BTN">位置：BTN (按鈕)</option>
+          <option value="SB">位置：SB (小盲)</option>
+          <option value="BB">位置：BB (大盲)</option>
+        </select>
+
+        <select id="selectMode">
+          <option value="ALL">模式：全場景綜合</option>
+          <option value="RFI">Cash 100BB：RFI 開池</option>
+          <option value="VS_OPEN">Cash 100BB：面對開池</option>
+          <option value="VS_3BET">Cash 100BB：面對 3-Bet</option>
+          <option value="MTT_PUSH">MTT 15BB：短碼 Push/Fold</option>
+        </select>
+      </div>
+
+      <div class="table-area">
+        <div class="stack-pill" id="stackBadge">有效籌碼：100 BB (6-Max Cash)</div>
+
+        <div class="seats-grid" id="seatsGrid">
+          <div class="seat" data-pos="UTG">UTG</div>
+          <div class="seat" data-pos="HJ">HJ</div>
+          <div class="seat" data-pos="CO">CO</div>
+          <div class="seat" data-pos="BB">BB</div>
+          <div class="seat" data-pos="SB">SB</div>
+          <div class="seat" data-pos="BTN">BTN</div>
+        </div>
+
+        <div class="scenario-badge" id="scenarioText">載入題目中...</div>
+
+        <div class="cards-wrapper" id="cardsWrapper"></div>
+
+        <div class="hand-meta">
+          <span class="hand-notation" id="handNotation">AKs</span>
+          <button class="hint-toggle-btn" id="btnToggleHint">💡 GTO 思路提醒</button>
+        </div>
+      </div>
+
+      <div class="pre-hint-box" id="preHintBox"></div>
+
+      <div class="actions-grid" id="actionsGrid">
+        <button class="action-btn btn-fold" id="btnFold">
+          FOLD
+          <small>棄牌</small>
+        </button>
+        <button class="action-btn btn-call" id="btnCall">
+          CALL
+          <small>跟注</small>
+        </button>
+        <button class="action-btn btn-raise" id="btnRaise">
+          RAISE
+          <small id="raiseSubText">開池 2.5BB</small>
+        </button>
+      </div>
+
+      <!-- 深度 GTO 分析面板 -->
+      <div class="feedback-box" id="feedbackBox">
+        <div class="feedback-header" id="feedbackHeader"></div>
+
+        <div class="gto-bar-wrap">
+          <div class="gto-bar-title">
+            <span>該位置整體範圍分佈 (GTO Range %)</span>
+            <span id="rangeTotalPct">Raise 18%</span>
+          </div>
+          <div class="gto-progress">
+            <div class="gto-seg-raise" id="segRaise" style="width: 20%"></div>
+            <div class="gto-seg-call" id="segCall" style="width: 10%"></div>
+            <div class="gto-seg-fold" id="segFold" style="width: 70%"></div>
+          </div>
+          <div class="gto-legend">
+            <span id="legRaise">🔴 加注: 0%</span>
+            <span id="legCall">🔵 跟注: 0%</span>
+            <span id="legFold">⚪ 棄牌: 0%</span>
+          </div>
+        </div>
+
+        <div class="gto-tags" id="gtoTags"></div>
+        <p class="feedback-reason" id="feedbackReason"></p>
+
+        <div class="feedback-actions">
+          <button class="btn-view-matrix" id="btnViewInMatrix">📊 對照範圍表</button>
+          <button class="next-btn" id="btnNext">下一手牌 ➔</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 分頁 2：13x13 範圍矩陣 -->
+    <div class="tab-pane" id="tab-matrix">
+      <div class="matrix-controls">
+        <select id="matrixSpotSelect"></select>
+        <div class="matrix-legend">
+          <span><i class="dot" style="background:var(--raise)"></i>Raise / 3B / 4B / All-In</span>
+          <span><i class="dot" style="background:var(--call)"></i>Call 跟注</span>
+          <span><i class="dot" style="background:#1e293b; border:1px solid #475569"></i>Fold 棄牌</span>
+        </div>
+      </div>
+      <div class="matrix-grid" id="matrixGrid"></div>
+    </div>
+
+    <!-- 分頁 3：弱點與錯題本 -->
+    <div class="tab-pane" id="tab-review">
+      <div class="pos-stats-card">
+        <h3>📍 各位置作答準確率分析</h3>
+        <div class="pos-grid" id="posAccuracyGrid"></div>
+      </div>
+
+      <div class="pos-stats-card">
+        <h3>📕 最近錯題紀錄（點擊可針對性重練）</h3>
+        <div class="mistake-list" id="mistakeList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
+      const SUITS = [
+        { symbol: '♠', color: 'black' },
+        { symbol: '♥', color: 'red' },
+        { symbol: '♦', color: 'red' },
+        { symbol: '♣', color: 'black' }
+      ];
+
+      // 輔助：計算組合數 (Pairs=6, Suited=4, Offsuit=12, Total=1326)
+      function getCombos(hand) {
+        if (hand.length === 2) return 6;
+        return hand.endsWith('s') ? 4 : 12;
+      }
+
+      function calcRangeStats(raiseSet, callSet) {
+        let raiseCombos = 0;
+        let callCombos = 0;
+        raiseSet.forEach(h => { raiseCombos += getCombos(h); });
+        if (callSet) {
+          callSet.forEach(h => {
+            if (!raiseSet.has(h)) callCombos += getCombos(h);
+          });
+        }
+        const rPct = Math.round((raiseCombos / 1326) * 100);
+        const cPct = Math.round((callCombos / 1326) * 100);
+        const fPct = Math.max(0, 100 - rPct - cPct);
+        return { rPct, cPct, fPct };
+      }
+
+      // 完整場景資料庫 (涵蓋 Cash RFI, Facing Open, Facing 3-Bet, MTT 15BB Push/Fold)
+      const SCENARIO_DB = [
+        // --- CASH 100BB RFI ---
+        {
+          id: 'RFI_UTG', mode: 'RFI', label: 'Cash 100BB：UTG 無人開池 (RFI)',
+          stack: '100 BB (6-Max Cash)', hero: 'UTG', villain: null,
+          desc: '你在 UTG（槍口位），後方還有 5 位玩家未行動',
+          raiseLabel: '開池 2.5BB',
+          hint: 'UTG 處於最前位，身後有 5 人可能拿到強牌 3-Bet。範圍必須緊湊且具備高翻後可玩性，同花 A5s/A4s 作為低頻阻斷與順子潛力牌保留。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','AKs','AQs','AJs','ATs','A5s','A4s','KQs','KJs','KTs','QJs','QTs','JTs','T9s','98s','AKo','AQo','AJo','KQo']),
+          call: new Set()
+        },
+        {
+          id: 'RFI_HJ', mode: 'RFI', label: 'Cash 100BB：HJ 無人開池 (RFI)',
+          stack: '100 BB (6-Max Cash)', hero: 'HJ', villain: null,
+          desc: 'UTG 棄牌，你在 HJ（劫位）決定是否開池',
+          raiseLabel: '開池 2.5BB',
+          hint: '少了一個前位阻礙，HJ 可放寬至約 22% 範圍，加入 55、ATo、KJo 以及更多同花連張與同花 Ax。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','AKs','AQs','AJs','ATs','A9s','A8s','A5s','A4s','A3s','KQs','KJs','KTs','K9s','QJs','QTs','Q9s','JTs','J9s','T9s','98s','87s','AKo','AQo','AJo','ATo','KQo','KJo']),
+          call: new Set()
+        },
+        {
+          id: 'RFI_CO', mode: 'RFI', label: 'Cash 100BB：CO 無人開池 (RFI)',
+          stack: '100 BB (6-Max Cash)', hero: 'CO', villain: null,
+          desc: '前位全棄牌，你在 CO（關煞位）擁有極佳位置優勢',
+          raiseLabel: '開池 2.5BB',
+          hint: 'CO 僅剩 BTN 與盲注位在後，開池率可達 ~29%。所有口袋對、同花 Ax、K8s+、同花連張 65s+ 與雜色兩張大牌皆可主動搶盲。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22','AKs','AQs','AJs','ATs','A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s','KQs','KJs','KTs','K9s','K8s','QJs','QTs','Q9s','Q8s','JTs','J9s','J8s','T9s','T8s','98s','97s','87s','76s','65s','AKo','AQo','AJo','ATo','KQo','KJo','KTo','QJo','QTo','JTo']),
+          call: new Set()
+        },
+        {
+          id: 'RFI_BTN', mode: 'RFI', label: 'Cash 100BB：BTN 無人開池 (RFI)',
+          stack: '100 BB (6-Max Cash)', hero: 'BTN', villain: null,
+          desc: '前面全棄牌，你在 BTN（按鈕位）擁有翻後絕對位置優勢',
+          raiseLabel: '開池 2.5BB',
+          hint: 'BTN 只需穿過 SB 和 BB，且翻後永遠最後行動，GTO 開池率高達 45%~50%。幾乎所有同花牌與連張都能獲利開池。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22','AKs','AQs','AJs','ATs','A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s','KQs','KJs','KTs','K9s','K8s','K7s','K6s','K5s','K4s','K3s','K2s','QJs','QTs','Q9s','Q8s','Q7s','Q6s','JTs','J9s','J8s','J7s','T9s','T8s','T7s','98s','97s','96s','87s','86s','76s','75s','65s','64s','54s','AKo','AQo','AJo','ATo','A9o','A8o','A7o','A5o','KQo','KJo','KTo','K9o','QJo','QTo','Q9o','JTo','J9o','T9o','98o']),
+          call: new Set()
+        },
+        {
+          id: 'RFI_SB', mode: 'RFI', label: 'Cash 100BB：SB 盲注對決開池 (RFI)',
+          stack: '100 BB (6-Max Cash)', hero: 'SB', villain: null,
+          desc: '前位全棄牌，SB 對決 BB（建議加注至 3BB 懲罰大盲位置優勢）',
+          raiseLabel: '加注 3BB',
+          hint: '雖然 SB 翻後沒位置，但只需打敗 BB 一家。GTO 傾向用較大尺度（3BB）開池約 42% 範圍，壓縮 BB 的跟注賠率。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22','AKs','AQs','AJs','ATs','A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s','KQs','KJs','KTs','K9s','K8s','K7s','K6s','K5s','QJs','QTs','Q9s','Q8s','Q7s','JTs','J9s','J8s','T9s','T8s','98s','97s','87s','76s','65s','54s','AKo','AQo','AJo','ATo','A9o','A8o','KQo','KJo','KTo','QJo','QTo','JTo']),
+          call: new Set()
+        },
+
+        // --- CASH 100BB FACING OPEN ---
+        {
+          id: 'VS_OPEN_BTN_CO', mode: 'VS_OPEN', label: 'Cash 100BB：BTN 面對 CO 開池',
+          stack: '100 BB (6-Max Cash)', hero: 'BTN', villain: 'CO',
+          desc: 'CO 開池加注 2.5BB，你在 BTN 擁有位置優勢',
+          raiseLabel: '3-Bet 7.5BB',
+          hint: 'BTN 面對 CO 開池採用線性偏極化混合 3-Bet：強牌價值反加，搭配 A5s/A4s/KJs/QJs 作為阻斷與高可玩性 3-Bet；中小對子與同花連張平跟利用位置優勢。',
+          raise: new Set(['AA','KK','QQ','JJ','AKs','AQs','AJs','A5s','A4s','KQs','KJs','QJs','JTs','T9s','AKo','AQo']),
+          call: new Set(['TT','99','88','77','66','55','ATs','A9s','A8s','KTs','QTs','J9s','98s','87s','76s','AJo','KQo'])
+        },
+        {
+          id: 'VS_OPEN_BB_BTN', mode: 'VS_OPEN', label: 'Cash 100BB：BB 面對 BTN 開池防守',
+          stack: '100 BB (6-Max Cash)', hero: 'BB', villain: 'BTN',
+          desc: 'BTN 開池 2.5BB，SB 棄牌，你在 BB 只需補 1.5BB',
+          raiseLabel: '3-Bet 10BB',
+          hint: 'BB 已投入 1BB，面對 BTN 寬範圍開池擁有極佳底池賠率（只需約 28% 勝率），因此防守範圍極寬（超過 50%），並對兩極化強牌與同花 Ax 執行大尺度 3-Bet。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','AKs','AQs','AJs','ATs','A5s','A4s','A3s','KQs','KJs','KTs','QJs','JTs','T9s','98s','AKo','AQo','AJo','KQo']),
+          call: new Set(['88','77','66','55','44','33','22','A9s','A8s','A7s','A6s','A2s','K9s','K8s','K7s','K6s','K5s','QTs','Q9s','Q8s','J9s','J8s','T8s','97s','87s','86s','76s','75s','65s','54s','ATo','A9o','A8o','A7o','KJo','KTo','K9o','QJo','QTo','JTo','T9o'])
+        },
+        {
+          id: 'VS_OPEN_SB_HJ', mode: 'VS_OPEN', label: 'Cash 100BB：SB 面對 HJ 開池',
+          stack: '100 BB (6-Max Cash)', hero: 'SB', villain: 'HJ',
+          desc: 'HJ 開池 2.5BB，CO 與 BTN 棄牌，你在 SB 沒位置且身後有 BB',
+          raiseLabel: '3-Bet 10BB',
+          hint: 'GTO 核心原則：SB 面對前位開池幾乎不設平跟範圍（3-Bet or Fold 策略），避免被後方 BB 擠壓（Squeeze）且陷入無位置劣勢。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','AKs','AQs','AJs','ATs','A5s','A4s','KQs','KJs','QJs','JTs','AKo','AQo']),
+          call: new Set(['99'])
+        },
+        {
+          id: 'VS_OPEN_CO_UTG', mode: 'VS_OPEN', label: 'Cash 100BB：CO 面對 UTG 開池',
+          stack: '100 BB (6-Max Cash)', hero: 'CO', villain: 'UTG',
+          desc: 'UTG（最緊範圍）開池 2.5BB，HJ 棄牌，你在 CO 行動',
+          raiseLabel: '3-Bet 7.5BB',
+          hint: 'UTG 範圍極強，CO 必須收緊：雜色 AJo/KQo 容易被 AK/AQ/KQ 壓制（Dominated）應直接棄牌；僅用頂級牌與帶 A 阻斷牌 3-Bet。',
+          raise: new Set(['AA','KK','QQ','JJ','AKs','AQs','A5s','KQs','AKo']),
+          call: new Set(['TT','99','88','77','AJs','ATs','KJs','QJs','JTs','T9s','AQo'])
+        },
+
+        // --- CASH 100BB FACING 3-BET ---
+        {
+          id: 'VS_3BET_CO_BTN', mode: 'VS_3BET', label: 'Cash 100BB：CO 開池面對 BTN 3-Bet',
+          stack: '100 BB (6-Max Cash)', hero: 'CO', villain: 'BTN',
+          desc: '你在 CO 開池 2.5BB，BTN 3-Bet 至 7.5BB，盲注全棄牌',
+          raiseLabel: '4-Bet 19BB',
+          hint: 'CO 面對 BTN 3-Bet 處於無位置劣勢，需棄掉邊緣牌（如 KTo/A9s/小對子），用 QQ+/AK 價值 4-Bet，搭配 A5s/AQo 阻斷牌詐唬 4-Bet。',
+          raise: new Set(['AA','KK','QQ','AKs','AKo','A5s','AQo']),
+          call: new Set(['JJ','TT','99','88','AQs','AJs','ATs','KQs','KJs','QJs','JTs','T9s'])
+        },
+        {
+          id: 'VS_3BET_BTN_BB', mode: 'VS_3BET', label: 'Cash 100BB：BTN 開池面對 BB 3-Bet',
+          stack: '100 BB (6-Max Cash)', hero: 'BTN', villain: 'BB',
+          desc: '你在 BTN 開池 2.5BB，BB 3-Bet 至 10BB',
+          raiseLabel: '4-Bet 22BB',
+          hint: 'BTN 擁有翻後位置優勢，面對 BB 的極化 3-Bet 範圍，除了 QQ+/AK 價值 4-Bet 外，可用 A5s/A4s/KQo 阻斷牌 4-Bet，並平跟大量同花牌與中對子。',
+          raise: new Set(['AA','KK','QQ','AKs','AKo','A5s','A4s','KQo']),
+          call: new Set(['JJ','TT','99','88','77','66','AQs','AJs','ATs','A9s','KQs','KJs','KTs','QJs','QTs','JTs','J9s','T9s','98s','87s','AQo','AJo'])
+        },
+
+        // --- MTT 15BB PUSH / FOLD ---
+        {
+          id: 'MTT_15BB_CO', mode: 'MTT_PUSH', label: 'MTT 15BB：CO 短碼全下決策',
+          stack: '15 BB (MTT 含 1.5BB Ante)', hero: 'CO', villain: null,
+          desc: '錦標賽中後期有效籌碼 15BB，前位全棄牌，你在 CO 行動',
+          raiseLabel: 'All-In 15BB',
+          hint: '15BB 帶有底池前注（Ante）時，直接全下搶奪死錢（Dead Money）的 EV 極高。所有對子、任意 Ax、同花 K7s+、KTo+ 皆可獲利全下。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22','AKs','AQs','AJs','ATs','A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s','KQs','KJs','KTs','K9s','K8s','K7s','QJs','QTs','Q9s','JTs','J9s','T9s','98s','AKo','AQo','AJo','ATo','A9o','A8o','A7o','KQo','KJo','KTo','QJo']),
+          call: new Set()
+        },
+        {
+          id: 'MTT_15BB_BTN', mode: 'MTT_PUSH', label: 'MTT 15BB：BTN 短碼全下決策',
+          stack: '15 BB (MTT 含 1.5BB Ante)', hero: 'BTN', villain: null,
+          desc: '錦標賽 15BB，前位全棄牌，你在 BTN 只需穿過兩個盲注',
+          raiseLabel: 'All-In 15BB',
+          hint: 'BTN 面對僅剩兩家盲注，全下棄牌率（Fold Equity）極高，全下範圍可擴張至約 42%，包含所有 Ax、K5s+、Q8s+、同花連張與 K9o+。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22','AKs','AQs','AJs','ATs','A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s','KQs','KJs','KTs','K9s','K8s','K7s','K6s','K5s','QJs','QTs','Q9s','Q8s','JTs','J9s','J8s','T9s','T8s','98s','97s','87s','76s','AKo','AQo','AJo','ATo','A9o','A8o','A7o','A6o','A5o','A4o','A3o','A2o','KQo','KJo','KTo','K9o','QJo','QTo','JTo']),
+          call: new Set()
+        },
+        {
+          id: 'MTT_15BB_SB', mode: 'MTT_PUSH', label: 'MTT 15BB：SB 對決 BB 短碼全下',
+          stack: '15 BB (MTT 含 1.5BB Ante)', hero: 'SB', villain: null,
+          desc: '錦標賽 15BB，前位全棄牌，SB 對決 BB 單挑搶盲',
+          raiseLabel: 'All-In 15BB',
+          hint: '盲注單挑（BvB）15BB 全下範圍高達 55%+！任何兩張大牌、任意 Ax/Kx、大部分同花牌都具備正期望值（+EV）。',
+          raise: new Set(['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22','AKs','AQs','AJs','ATs','A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s','KQs','KJs','KTs','K9s','K8s','K7s','K6s','K5s','K4s','K3s','K2s','QJs','QTs','Q9s','Q8s','Q7s','Q6s','Q5s','JTs','J9s','J8s','J7s','T9s','T8s','T7s','98s','97s','87s','86s','76s','65s','54s','AKo','AQo','AJo','ATo','A9o','A8o','A7o','A6o','A5o','A4o','A3o','A2o','KQo','KJo','KTo','K9o','K8o','K7o','QJo','QTo','Q9o','JTo','J9o','T9o']),
+          call: new Set()
+        }
+      ];
+
+      // 預設持久化狀態
+      let stats = JSON.parse(localStorage.getItem('preflop_gto_pro_v1')) || {
+        score: 0,
+        total: 0,
+        correctCount: 0,
+        streak: 0,
+        bestStreak: 0,
+        posStats: {
+          UTG: { t: 0, c: 0 }, HJ: { t: 0, c: 0 }, CO: { t: 0, c: 0 },
+          BTN: { t: 0, c: 0 }, SB: { t: 0, c: 0 }, BB: { t: 0, c: 0 }
+        },
+        mistakes: []
+      };
+
+      let currentQ = null;
+      let answered = false;
+
+      // DOM 引用
+      const elScore = document.getElementById('statScore');
+      const elAcc = document.getElementById('statAcc');
+      const elStreak = document.getElementById('statStreak');
+      const elBest = document.getElementById('statBest');
+      const elMistakeBadge = document.getElementById('mistakeCountBadge');
+      const elSelectPos = document.getElementById('selectPos');
+      const elSelectMode = document.getElementById('selectMode');
+      const elStackBadge = document.getElementById('stackBadge');
+      const elSeatsGrid = document.getElementById('seatsGrid');
+      const elScenarioText = document.getElementById('scenarioText');
+      const elCardsWrapper = document.getElementById('cardsWrapper');
+      const elHandNotation = document.getElementById('handNotation');
+      const elPreHintBox = document.getElementById('preHintBox');
+      const elActionsGrid = document.getElementById('actionsGrid');
+      const btnFold = document.getElementById('btnFold');
+      const btnCall = document.getElementById('btnCall');
+      const btnRaise = document.getElementById('btnRaise');
+      const elRaiseSubText = document.getElementById('raiseSubText');
+      const elFeedbackBox = document.getElementById('feedbackBox');
+      const elFeedbackHeader = document.getElementById('feedbackHeader');
+      const elFeedbackReason = document.getElementById('feedbackReason');
+      const elGtoTags = document.getElementById('gtoTags');
+      const elMatrixSelect = document.getElementById('matrixSpotSelect');
+      const elMatrixGrid = document.getElementById('matrixGrid');
+
+      function saveStats() {
+        localStorage.setItem('preflop_gto_pro_v1', JSON.stringify(stats));
+      }
+
+      function updateDashboardUI() {
+        elScore.textContent = stats.score;
+        const acc = stats.total === 0 ? 0 : Math.round((stats.correctCount / stats.total) * 100);
+        elAcc.textContent = acc + '%';
+        elStreak.textContent = stats.streak;
+        elBest.textContent = stats.bestStreak;
+        elMistakeBadge.textContent = stats.mistakes.length;
+        saveStats();
+      }
+
+      // 產生手牌（提高邊緣關鍵牌出現頻率，讓訓練更有價值，而非整天發 72o）
+      function dealSmartHand(spot) {
+        // 75% 機率發邊緣/可玩牌，25% 全隨機
+        const useSmartPool = Math.random() < 0.75;
+        let r1Idx, r2Idx, s1, s2;
+
+        if (useSmartPool) {
+          r1Idx = Math.floor(Math.random() * 10); // A ~ 5 為主
+          r2Idx = Math.floor(Math.random() * 13);
+        } else {
+          r1Idx = Math.floor(Math.random() * 13);
+          r2Idx = Math.floor(Math.random() * 13);
+        }
+
+        s1 = SUITS[Math.floor(Math.random() * 4)];
+        s2 = SUITS[Math.floor(Math.random() * 4)];
+        while (r1Idx === r2Idx && s1.symbol === s2.symbol) {
+          s2 = SUITS[Math.floor(Math.random() * 4)];
+        }
+
+        const highIdx = Math.min(r1Idx, r2Idx);
+        const lowIdx = Math.max(r1Idx, r2Idx);
+        const highRank = RANKS[highIdx];
+        const lowRank = RANKS[lowIdx];
+
+        let notation = '';
+        if (highIdx === lowIdx) {
+          notation = highRank + lowRank;
+        } else if (s1.symbol === s2.symbol) {
+          notation = highRank + lowRank + 's';
+        } else {
+          notation = highRank + lowRank + 'o';
+        }
+
+        return {
+          card1: { rank: highRank, suit: s1 },
+          card2: { rank: lowRank, suit: s2 },
+          notation
+        };
+      }
+
+      // 根據手牌特徵動態生成 GTO 專業戰略解析與標籤
+      function buildGTOAnalysis(spot, hand, action) {
+        const n = hand.notation;
+        const isPair = n.length === 2;
+        const isSuited = n.endsWith('s');
+        const hasAce = n.startsWith('A');
+        const hasKing = n.startsWith('K');
+        const tags = [];
+        let detail = '';
+
+        if (isPair) tags.push('口袋對子 (Set Mining / 攤牌價值)');
+        if (isSuited) tags.push('同花結構 (+3% 勝率與聽牌權益)');
+        if (hasAce) tags.push('Ace 阻斷牌效應 (Blocker)');
+        if (spot.mode === 'MTT_PUSH') tags.push('Ante 底池賠率 + 棄牌率 (Fold Equity)');
+        if (spot.mode === 'VS_3BET') tags.push('高 SPR 4-Bet 極化對抗');
+        if (spot.hero === 'BTN' || spot.hero === 'CO') tags.push('後位權益實現率高 (IP)');
+        if (spot.hero === 'SB' || spot.hero === 'BB') tags.push('盲注位無位置劣勢 (OOP)');
+
+        if (action === 'RAISE') {
+          if (spot.mode === 'RFI') {
+            detail = `在 ${spot.hero} 無人開池時，${n} 位於 GTO 開池門檻之上。主動加注能直接收下盲注死錢，並在翻後掌握主動權（Uncapped Range）。`;
+          } else if (spot.mode === 'VS_OPEN') {
+            detail = `面對 ${spot.villain} 開池，${n} 在 ${spot.hero} 具備足夠的價值（如強對子/強 Ax）或頂尖阻斷牌（如 A5s/A4s 阻斷對手 AA/AK），執行 3-Bet 能隔離對手並奪取底池主動權。`;
+          } else if (spot.mode === 'VS_3BET') {
+            detail = `開池後面對 ${spot.villain} 的 3-Bet，${n} 屬於頂級價值牌或帶 A/K 阻斷牌的 4-Bet 詐唬組合，直接 4-Bet 能有效反制對手的輕率 3-Bet。`;
+          } else {
+            detail = `15BB 帶有 Ante 時底池已有 2.5BB 死錢，${n} 具備足夠的攤牌勝率與阻斷效應，全下（All-In）讓對手大量中等牌力被迫棄牌，長期為正期望值（+EV）。`;
+          }
+        } else if (action === 'CALL') {
+          detail = `面對 ${spot.villain} 的加注範圍，${n} 擁有極佳的翻後可玩性（中對子暗三條潛力、同花連張順子/同花聽牌權益），但若直接加注會被更強範圍隔離，因此平跟（Call）是最高 EV 的混合防守選擇。`;
+        } else {
+          if (spot.mode === 'MTT_PUSH') {
+            detail = `雖然只有 15BB，但 ${n} 缺乏高牌阻斷力且被跟注時勝率極低（常被壓制），全下風險大於回報，應耐心等待更好時機棄牌（Fold）。`;
+          } else {
+            detail = `在 ${spot.hero} 面對當前行動線時，${n} 容易被對手強牌支配（Dominated，例如踢腳較弱），且翻後缺乏位置或聽牌支撐，長期投入籌碼為負期望值（-EV），標準 GTO 動作為直接棄牌。`;
+          }
+        }
+
+        return { tags: tags.slice(0, 3), detail };
+      }
+
+      function loadQuestion(forcedSpot = null, forcedHand = null) {
+        answered = false;
+        elFeedbackBox.classList.remove('show', 'correct', 'wrong');
+        elPreHintBox.classList.remove('show');
+        btnFold.disabled = false;
+        btnCall.disabled = false;
+        btnRaise.disabled = false;
+
+        let spot = forcedSpot;
+        if (!spot) {
+          const chosenPos = elSelectPos.value;
+          const chosenMode = elSelectMode.value;
+
+          let pool = SCENARIO_DB.filter(s => {
+            const posMatch = (chosenPos === 'ALL' || s.hero === chosenPos);
+            const modeMatch = (chosenMode === 'ALL' || s.mode === chosenMode);
+            return posMatch && modeMatch;
+          });
+
+          if (pool.length === 0) {
+            pool = SCENARIO_DB.filter(s => chosenPos === 'ALL' || s.hero === chosenPos);
+          }
+          if (pool.length === 0) pool = SCENARIO_DB;
+
+          spot = pool[Math.floor(Math.random() * pool.length)];
+        }
+
+        const hand = forcedHand || dealSmartHand(spot);
+        let correctAction = 'FOLD';
+        if (spot.raise.has(hand.notation)) {
+          correctAction = 'RAISE';
+        } else if (spot.call && spot.call.has(hand.notation)) {
+          correctAction = 'CALL';
+        }
+
+        // 控制按鈕顯示（RFI 與 MTT_PUSH 沒有 Call）
+        if (spot.mode === 'RFI' || spot.mode === 'MTT_PUSH') {
+          btnCall.style.display = 'none';
+          elActionsGrid.classList.add('two-cols');
+        } else {
+          btnCall.style.display = 'flex';
+          elActionsGrid.classList.remove('two-cols');
+        }
+
+        elRaiseSubText.textContent = spot.raiseLabel;
+        elStackBadge.textContent = `有效籌碼：${spot.stack}`;
+        elPreHintBox.textContent = `💡 GTO 位置思路：${spot.hint}`;
+
+        const analysis = buildGTOAnalysis(spot, hand, correctAction);
+        currentQ = { spot, hand, correctAction, analysis };
+
+        renderTable();
+      }
+
+      function renderTable() {
+        const { spot, hand } = currentQ;
+
+        const seatEls = elSeatsGrid.querySelectorAll('.seat');
+        seatEls.forEach(seat => {
+          const pos = seat.getAttribute('data-pos');
+          seat.className = 'seat';
+          seat.textContent = pos;
+
+          if (pos === spot.hero) {
+            seat.classList.add('hero');
+            seat.textContent = `${pos} (你)`;
+          } else if (pos === spot.villain) {
+            seat.classList.add('villain-open');
+            const actTag = spot.mode === 'VS_3BET' ? '3-Bet' : 'Open';
+            seat.textContent = `${pos} (${actTag})`;
+          }
+        });
+
+        elScenarioText.textContent = spot.desc;
+
+        elCardsWrapper.innerHTML = '';
+        [hand.card1, hand.card2].forEach(c => {
+          const cardDiv = document.createElement('div');
+          cardDiv.className = `playing-card ${c.suit.color}`;
+          cardDiv.innerHTML = `
+            <div class="card-top">${c.rank}${c.suit.symbol}</div>
+            <div class="card-center">${c.suit.symbol}</div>
+          `;
+          elCardsWrapper.appendChild(cardDiv);
+        });
+
+        elHandNotation.textContent = hand.notation;
+      }
+
+      function handleAnswer(userAction) {
+        if (answered) return;
+        answered = true;
+
+        btnFold.disabled = true;
+        btnCall.disabled = true;
+        btnRaise.disabled = true;
+
+        const { spot, hand, correctAction, analysis } = currentQ;
+        const isCorrect = userAction === correctAction;
+
+        stats.total += 1;
+        if (stats.posStats[spot.hero]) {
+          stats.posStats[spot.hero].t += 1;
+          if (isCorrect) stats.posStats[spot.hero].c += 1;
+        }
+
+        if (isCorrect) {
+          stats.correctCount += 1;
+          stats.streak += 1;
+          stats.score += 10 + Math.min(stats.streak * 2, 20);
+          if (stats.streak > stats.bestStreak) stats.bestStreak = stats.streak;
+        } else {
+          stats.streak = 0;
+          // 寫入錯題本（避免重複堆疊同一題）
+          const exists = stats.mistakes.some(m => m.spotId === spot.id && m.notation === hand.notation);
+          if (!exists) {
+            stats.mistakes.unshift({
+              spotId: spot.id,
+              spotLabel: spot.label,
+              notation: hand.notation,
+              card1: hand.card1,
+              card2: hand.card2,
+              userAction,
+              correctAction
+            });
+            if (stats.mistakes.length > 25) stats.mistakes.pop();
+          }
+        }
+
+        updateDashboardUI();
+
+        // 更新範圍比例條
+        const rStats = calcRangeStats(spot.raise, spot.call);
+        document.getElementById('rangeTotalPct').textContent = `入池率 ${rStats.rPct + rStats.cPct}%`;
+        document.getElementById('segRaise').style.width = rStats.rPct + '%';
+        document.getElementById('segCall').style.width = rStats.cPct + '%';
+        document.getElementById('segFold').style.width = rStats.fPct + '%';
+        document.getElementById('legRaise').textContent = `🔴 加注: ${rStats.rPct}%`;
+        document.getElementById('legCall').textContent = `🔵 跟注: ${rStats.cPct}%`;
+        document.getElementById('legFold').textContent = `⚪ 棄牌: ${rStats.fPct}%`;
+
+        // 標籤與解析
+        elGtoTags.innerHTML = analysis.tags.map(t => `<span class="gto-tag">${t}</span>`).join('');
+        elFeedbackReason.textContent = analysis.detail;
+
+        const actionTextMap = {
+          FOLD: 'FOLD (棄牌)',
+          CALL: 'CALL (跟注)',
+          RAISE: `RAISE (${spot.raiseLabel})`
+        };
+
+        elFeedbackBox.classList.add('show', isCorrect ? 'correct' : 'wrong');
+        elFeedbackHeader.className = 'feedback-header ' + (isCorrect ? 'correct-text' : 'wrong-text');
+        elFeedbackHeader.textContent = isCorrect
+          ? `✅ GTO 決策正確！(${actionTextMap[correctAction]})`
+          : `❌ 偏差！GTO 建議：${actionTextMap[correctAction]}`;
+      }
+
+      // --- 13x13 矩陣渲染邏輯 ---
+      function initMatrixDropdown() {
+        elMatrixSelect.innerHTML = SCENARIO_DB.map(s =>
+          `<option value="${s.id}">${s.label}</option>`
+        ).join('');
+      }
+
+      function renderMatrix(spotId, highlightHand = null) {
+        const spot = SCENARIO_DB.find(s => s.id === spotId) || SCENARIO_DB[0];
+        elMatrixSelect.value = spot.id;
+        elMatrixGrid.innerHTML = '';
+
+        for (let r = 0; r < 13; r++) {
+          for (let c = 0; c < 13; c++) {
+            let label = '';
+            if (r === c) {
+              label = RANKS[r] + RANKS[c];
+            } else if (r < c) {
+              label = RANKS[r] + RANKS[c] + 's';
+            } else {
+              label = RANKS[c] + RANKS[r] + 'o';
+            }
+
+            const cell = document.createElement('div');
+            cell.className = 'm-cell';
+            cell.textContent = label;
+
+            if (spot.raise.has(label)) {
+              cell.classList.add('raise');
+            } else if (spot.call && spot.call.has(label)) {
+              cell.classList.add('call');
+            } else {
+              cell.classList.add('fold');
+            }
+
+            if (highlightHand === label) {
+              cell.classList.add('highlight');
+            }
+
+            elMatrixGrid.appendChild(cell);
+          }
+        }
+      }
+
+      // --- 弱點與錯題本渲染 ---
+      function renderReviewTab() {
+        const posGrid = document.getElementById('posAccuracyGrid');
+        const positions = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+        posGrid.innerHTML = positions.map(p => {
+          const d = stats.posStats[p] || { t: 0, c: 0 };
+          const pct = d.t === 0 ? '--' : Math.round((d.c / d.t) * 100) + '%';
+          return `
+            <div class="pos-box">
+              <div>${p} (${d.c}/${d.t})</div>
+              <strong>${pct}</strong>
+            </div>
+          `;
+        }).join('');
+
+        const listEl = document.getElementById('mistakeList');
+        if (stats.mistakes.length === 0) {
+          listEl.innerHTML = `<p style="color:#94a3b8; font-size:0.82rem; text-align:center; padding:12px 0;">目前沒有錯題紀錄，繼續保持！</p>`;
+          return;
+        }
+
+        listEl.innerHTML = stats.mistakes.map((m, idx) => `
+          <div class="mistake-item">
+            <div class="mistake-info">
+              <h4>${m.notation} — ${m.spotLabel}</h4>
+              <p>你選了 <span style="color:#f87171">${m.userAction}</span> ｜ 正解：<span style="color:#10b981">${m.correctAction}</span></p>
+            </div>
+            <button class="btn-retry-mistake" data-idx="${idx}">重練此題</button>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('.btn-retry-mistake').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = parseInt(btn.getAttribute('data-idx'), 10);
+            const m = stats.mistakes[idx];
+            const spot = SCENARIO_DB.find(s => s.id === m.spotId);
+            if (spot) {
+              // 從錯題本移除並跳轉訓練
+              stats.mistakes.splice(idx, 1);
+              updateDashboardUI();
+              switchTab('trainer');
+              loadQuestion(spot, { card1: m.card1, card2: m.card2, notation: m.notation });
+            }
+          });
+        });
+      }
+
+      function switchTab(tabName) {
+        document.querySelectorAll('.nav-tab').forEach(t => {
+          t.classList.toggle('active', t.getAttribute('data-tab') === tabName);
+        });
+        document.querySelectorAll('.tab-pane').forEach(p => {
+          p.classList.toggle('active', p.id === `tab-${tabName}`);
+        });
+
+        if (tabName === 'matrix') {
+          renderMatrix(currentQ ? currentQ.spot.id : SCENARIO_DB[0].id, currentQ ? currentQ.hand.notation : null);
+        } else if (tabName === 'review') {
+          renderReviewTab();
+        }
+      }
+
+      // 事件綁定
+      document.querySelectorAll('.nav-tab').forEach(tab => {
+        tab.addEventListener('click', () => switchTab(tab.getAttribute('data-tab')));
+      });
+
+      document.getElementById('btnToggleHint').addEventListener('click', () => {
+        elPreHintBox.classList.toggle('show');
+      });
+
+      btnFold.addEventListener('click', () => handleAnswer('FOLD'));
+      btnCall.addEventListener('click', () => handleAnswer('CALL'));
+      btnRaise.addEventListener('click', () => handleAnswer('RAISE'));
+      btnNext.addEventListener('click', () => loadQuestion());
+
+      document.getElementById('btnViewInMatrix').addEventListener('click', () => {
+        if (currentQ) {
+          switchTab('matrix');
+          renderMatrix(currentQ.spot.id, currentQ.hand.notation);
+        }
+      });
+
+      elSelectPos.addEventListener('change', () => loadQuestion());
+      elSelectMode.addEventListener('change', () => loadQuestion());
+      elMatrixSelect.addEventListener('change', () => renderMatrix(elMatrixSelect.value));
+
+      document.getElementById('btnResetStats').addEventListener('click', () => {
+        if (confirm('確定要重置所有 GTO 積分、各位置準確率與錯題本嗎？')) {
+          stats = {
+            score: 0, total: 0, correctCount: 0, streak: 0, bestStreak: 0,
+            posStats: { UTG:{t:0,c:0}, HJ:{t:0,c:0}, CO:{t:0,c:0}, BTN:{t:0,c:0}, SB:{t:0,c:0}, BB:{t:0,c:0} },
+            mistakes: []
+          };
+          updateDashboardUI();
+          renderReviewTab();
+          loadQuestion();
+        }
+      });
+
+      // 初始化
+      initMatrixDropdown();
+      updateDashboardUI();
+      loadQuestion();
+    })();
+  </script>
+</body>
+</html>
